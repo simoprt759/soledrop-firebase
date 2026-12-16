@@ -1,6 +1,4 @@
-
 name: Deploy SoleDrop to Firebase
-
 on:
   push:
     branches:
