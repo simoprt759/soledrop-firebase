@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SoleDrop – Sneaker Plugs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1a1033;--bg:#f1eeff;--or:#ff5b2e;--teal:#00b8a9;--yl:#ffd23f;--card:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+header{background:var(--ink);color:#fff;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:5px solid var(--or)}
+header b{font-size:26px;font-weight:800;letter-spacing:-1px}header b i{color:var(--yl);font-style:normal}
+main{max-width:760px;margin:20px auto;padding:0 14px}
+.card{background:var(--card);border:2px solid var(--ink);border-radius:14px;padding:16px;margin:12px 0;box-shadow:4px 4px 0 var(--ink)}
+h2{margin:.2em 0 .5em;font-weight:800}input,textarea{width:100%;padding:10px;margin:5px 0;border:2px solid var(--ink);border-radius:9px;font:inherit;background:#fff}
+button{font:inherit;font-weight:700;border:2px solid var(--ink);background:var(--yl);color:var(--ink);padding:8px 14px;border-radius:9px;cursor:pointer;margin:4px 4px 4px 0}
+button.pri{background:var(--or);color:#fff}button.ok{background:var(--teal);color:#fff}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.tabs button{background:#fff}.tabs button.on{background:var(--ink);color:#fff}.err{color:#c1121f;font-weight:700}a{color:var(--or);cursor:pointer;font-weight:700}
+.pts{background:var(--teal);color:#fff;padding:2px 10px;border-radius:99px;font-size:14px;margin-left:8px}.banner{background:var(--yl);border:2px solid var(--ink);border-radius:10px;padding:10px;font-weight:700}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.muted{opacity:.7;font-size:14px}
+</style></head><body>
+<header><b>Sole<i>Drop</i></b><span id="nav"></span></header>
+<main id="app"><div class="card">Loading…</div></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// PASTE YOUR VALUES: Firebase console > Project settings > Your apps > Web app > Config
+const firebaseConfig={apiKey:"PASTE_API_KEY",authDomain:"soledrop-ed9a0.firebaseapp.com",projectId:"soledrop-ed9a0",storageBucket:"soledrop-ed9a0.appspot.com",messagingSenderId:"PASTE_SENDER_ID",appId:"PASTE_APP_ID"};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(),db=firebase.firestore(),FV=firebase.firestore.FieldValue,$=id=>document.getElementById(id),app=$('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let me=null,myName='',mode='in',sr='buyer',busy=false,SH={},IT={};
+const msg=t=>{if($('m'))$('m').textContent=t};
+const shrink=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const s=Math.min(1,900/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.6))};i.onerror=()=>no(new Error('Could not read that photo'));i.src=URL.createObjectURL(f)});
+auth.onAuthStateChanged(u=>{if(!busy)route(u)});
+async function route(u){me=u;$('nav').innerHTML=u?'<button onclick="auth.signOut()">Log out</button>':'';
+ if(!u)return authView();if(!u.emailVerified)return verifyView();
+ try{const[ud,ad]=await Promise.all([db.collection('users').doc(u.uid).get(),db.collection('admins').doc(u.uid).get()]);
+ myName=ud.exists?ud.data().name:'Admin';const role=ad.exists?'admin':ud.exists?ud.data().role:null;
+ if(role=='admin')return adminView();if(role=='seller')return sellerView();if(role=='buyer')return buyerView();
+ app.innerHTML='<div class="card">We could not find your profile. Log out and sign up again.</div>'}
+ catch(e){app.innerHTML='<div class="card err">'+esc(e.message)+'</div>'}}
+function authView(){const up=mode=='up';app.innerHTML=`<div class="card"><h2>${up?'Create your account':'Log in'}</h2>
+${up?`<div class="tabs"><button onclick="sr='buyer';authView()" class="${sr=='buyer'?'on':''}">I am a buyer</button><button onclick="sr='seller';authView()" class="${sr=='seller'?'on':''}">I am a seller</button></div><input id="nm" placeholder="Your name">`:''}
+<input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password (6+ characters)">
+${up&&sr=='seller'?`<input id="sn" placeholder="Shop name"><input id="tl" placeholder="Your M-Pesa Till number"><input id="idn" inputmode="numeric" placeholder="National ID number"><label class="muted">Photo of your ID<input id="idp" type="file" accept="image/*"></label><p class="muted">Your first week is free. An admin checks your ID before your shop goes live.</p>`:''}
+<button class="pri" onclick="go()">${up?'Sign up':'Log in'}</button><p id="m" class="err"></p>
+<p><a onclick="mode='${up?'in':'up'}';authView()">${up?'I already have an account':'Create an account'}</a></p></div>`}
+async function go(){try{const e=$('em').value.trim(),p=$('pw').value;
+ if(mode=='in'){await auth.signInWithEmailAndPassword(e,p);return}
+ const nm=$('nm').value.trim();if(!nm)return msg('Enter your name');
+ let sd;if(sr=='seller'){const sn=$('sn').value.trim(),tl=$('tl').value.trim(),idn=$('idn').value.trim(),f=$('idp').files[0];
+  if(!sn||!tl||!/^\d{7,9}$/.test(idn)||!f)return msg('Fill every seller field. The ID number is 7 to 9 digits and the ID photo is required.');
+  sd={sn,tl,idn,img:await shrink(f)}}
+ busy=true;const u=(await auth.createUserWithEmailAndPassword(e,p)).user;
+ await db.collection('users').doc(u.uid).set({name:nm,email:e,role:sr,createdAt:FV.serverTimestamp()});
+ if(sd){await db.collection('shops').doc(u.uid).set({name:sd.sn,till:sd.tl,owner:nm,status:'pending',orderCount:0,createdAt:FV.serverTimestamp()});
+  await db.collection('shopDocs').doc(u.uid).set({idNumber:sd.idn,idPhoto:sd.img})}
+ await u.sendEmailVerification();busy=false;route(u)}
+ catch(x){busy=false;msg(x.message)}}
+function verifyView(){app.innerHTML=`<div class="card"><h2>Verify your email</h2><p>We sent a link to <b>${esc(me.email)}</b>. Click it, then come back here.</p>
+<button class="pri" onclick="reloadU()">I have verified</button><button onclick="me.sendEmailVerification().then(()=>msg('Link sent again'))">Resend email</button><p id="m" class="err"></p></div>`}
+async function reloadU(){await auth.currentUser.reload();auth.currentUser.emailVerified?route(auth.currentUser):msg('Not verified yet. Check your inbox and spam folder.')}
+async function buyerView(){app.innerHTML='<div class="card">Loading plugs…</div>';
+ const s=await db.collection('shops').where('status','==','approved').get(),L=s.docs.sort((a,b)=>(b.data().orderCount||0)-(a.data().orderCount||0));
+ L.forEach(d=>SH[d.id]=d.data().name);
+ app.innerHTML=`<h2>Top plugs</h2>`+(L.length?L.map((d,i)=>`<div class="card row"><div><b>#${i+1} ${esc(d.data().name)}</b><span class="pts">${d.data().orderCount||0} orders</span></div><button class="pri" onclick="shop('${d.id}')">Choose this plug</button></div>`).join(''):'<div class="card">No plugs are live yet. Check back soon.</div>')}
+async function shop(id){const s=await db.collection('items').where('shopId','==',id).get();IT={};s.docs.forEach(d=>IT[d.id]=d.data());
+ app.innerHTML=`<button onclick="buyerView()">Back to plugs</button><h2>${esc(SH[id])}</h2>`+(s.empty?'<div class="card">This plug has not posted anything yet.</div>':s.docs.map(d=>`<div class="card row"><div><b>${esc(d.data().name)}</b><div>KES ${esc(d.data().price)}</div><div class="muted">${esc(d.data().desc)}</div></div><button class="pri" onclick="order('${d.id}')">Order</button></div>`).join(''))}
+async function order(id){const it=IT[id],loc=prompt('Your delivery location (town, estate, landmark):');if(!loc)return;
+ const dep=Number(prompt('Deposit you will pay now (KES):'));if(!(dep>0))return alert('Enter a deposit amount.');
+ try{const b=db.batch();b.set(db.collection('orders').doc(),{itemId:id,itemName:it.name,price:it.price,shopId:it.shopId,buyerId:me.uid,buyerName:myName,buyerEmail:me.email,location:loc,deposit:dep,createdAt:FV.serverTimestamp()});
+ b.update(db.collection('shops').doc(it.shopId),{orderCount:FV.increment(1)});await b.commit();alert('Order sent. The plug will contact you to arrange delivery.')}catch(e){alert(e.message)}}
+async function sellerView(){const sh=await db.collection('shops').doc(me.uid).get();
+ if(!sh.exists)return app.innerHTML='<div class="card">No shop found for this account.</div>';const s=sh.data();
+ if(s.status!='approved')return app.innerHTML=`<div class="card"><h2>${s.status=='rejected'?'Your shop was not approved':'Your shop is being verified'}</h2><p>${s.status=='rejected'?'Your ID could not be verified. Contact the SoleDrop admin.':'An admin is checking your ID. This page updates when you refresh.'}</p></div>`;
+ const left=s.trialEnds?Math.ceil((s.trialEnds.toMillis()-Date.now())/864e5):0;
+ const[its,ors]=await Promise.all([db.collection('items').where('shopId','==',me.uid).get(),db.collection('orders').where('shopId','==',me.uid).get()]);
+ app.innerHTML=`<h2>${esc(s.name)}</h2><div class="banner">${left>0?`Free trial: ${left} day${left>1?'s':''} left.`:'Your free week has ended. Monthly payment is due.'} Orders so far: ${s.orderCount||0}</div>
+ <div class="card"><b>Post an item</b><input id="in" placeholder="Item name (e.g. Air Force 1, size 42)"><input id="ip" type="number" placeholder="Price (KES)"><textarea id="id" placeholder="Short description"></textarea><button class="pri" onclick="addItem()">Post item</button><span id="m" class="err"></span></div>
+ <h2>My items</h2>${its.empty?'<div class="card">Nothing posted yet.</div>':its.docs.map(d=>`<div class="card row"><div><b>${esc(d.data().name)}</b> KES ${esc(d.data().price)}</div><button onclick="delItem('${d.id}')">Delete</button></div>`).join('')}
+ <h2>Orders</h2>${ors.empty?'<div class="card">No orders yet.</div>':ors.docs.map(d=>{const o=d.data();return`<div class="card"><b>${esc(o.itemName)}</b> for ${esc(o.buyerName)} (${esc(o.buyerEmail)})<br>Location: ${esc(o.location)}<br>Deposit: KES ${esc(o.deposit)}</div>`}).join('')}`}
+async function addItem(){const n=$('in').value.trim(),p=Number($('ip').value);if(!n||!(p>0))return msg('Add a name and a price.');
+ try{await db.collection('items').add({shopId:me.uid,name:n,price:p,desc:$('id').value.trim(),createdAt:FV.serverTimestamp()});sellerView()}catch(e){msg(e.message)}}
+async function delItem(id){await db.collection('items').doc(id).delete();sellerView()}
+async function adminView(){const[p,a]=await Promise.all([db.collection('shops').where('status','==','pending').get(),db.collection('shops').where('status','==','approved').get()]);
+ app.innerHTML=`<h2>Shops waiting for verification</h2>${p.empty?'<div class="card">No shops are waiting.</div>':p.docs.map(d=>`<div class="card"><b>${esc(d.data().name)}</b> by ${esc(d.data().owner)}<br>Till: ${esc(d.data().till)}<br><button onclick="viewDocs('${d.id}')">View documents</button><button class="ok" onclick="setS('${d.id}','approved')">Approve shop</button><button onclick="setS('${d.id}','rejected')">Reject</button></div>`).join('')}
+ <h2>Live shops</h2>${a.empty?'<div class="card">None yet.</div>':a.docs.map(d=>`<div class="card row"><div><b>${esc(d.data().name)}</b><span class="pts">${d.data().orderCount||0} orders</span></div><button onclick="setS('${d.id}','rejected')">Suspend</button></div>`).join('')}`}
+async function viewDocs(id){const w=window.open('','_blank');try{const x=(await db.collection('shopDocs').doc(id).get()).data();w.document.body.innerHTML='<p>ID number: <b>'+esc(x.idNumber)+'</b></p><img src="'+x.idPhoto+'" style="max-width:100%">'}catch(e){w.document.body.textContent=e.message}}
+async function setS(id,st){const u={status:st};if(st=='approved')u.trialEnds=firebase.firestore.Timestamp.fromDate(new Date(Date.now()+7*864e5));await db.collection('shops').doc(id).update(u);adminView()}
+</script></body></html>
